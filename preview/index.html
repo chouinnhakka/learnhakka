@@ -180,7 +180,7 @@
 
 <div class="app-container" id="app">
   <div class="top-bar">
-    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="admin-btn" onclick="openAdminModal()">⚙️ 詞庫後臺</button><button class="admin-btn" onclick="openDailyModal()">📅 每日一詞提醒</button></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="admin-btn" onclick="openAdminModal()">⚙️ 詞庫後臺</button><button class="admin-btn" onclick="openDailyModal()">📅 每日一詞提醒</button><button class="admin-btn" onclick="openSearchModal()" title="搜尋詞彙" aria-label="搜尋詞彙" style="padding:6px 10px">🔍</button></div>
     <div class="theme-select-wrapper">
       <select id="themeSelect" class="theme-select" onchange="changeTheme(this.value)">
         <option value="吊菜色">吊菜色</option>
@@ -280,6 +280,19 @@
       <button class="admin-btn-action btn-secondary" onclick="resetDefaultData()" style="color: #aa3d3d; border-color: #aa3d3d;">🔄 還原預設</button>
     </div>
     <div class="vocab-count-info" id="vocabCountInfo">目前詞庫統計中...</div>
+  </div>
+</div>
+
+<!-- 搜尋 Modal -->
+<div class="modal-overlay" id="searchModal" onclick="if(event.target===this)closeSearchModal()">
+  <div class="modal-content">
+    <div class="modal-header">
+      <div class="modal-title">🔍 搜尋詞彙</div>
+      <button class="close-btn" onclick="closeSearchModal()">✕</button>
+    </div>
+    <input id="searchInput" class="form-control" type="search" placeholder="打客語、華語或拼音，例：撿輕、接生、giam" oninput="doSearch()" style="font-size:16px;padding:10px 12px">
+    <div id="searchInfo" style="font-size:12px;color:var(--text-muted);margin:8px 2px 4px"></div>
+    <div id="searchResults" style="display:flex;flex-direction:column;gap:6px"></div>
   </div>
 </div>
 
@@ -573,6 +586,45 @@
   }
 
   // ===== 每日一詞提醒：產生 .ics 行事曆檔 =====
+  // ===== 搜尋 =====
+  const pyNorm = t => (t || "").toLowerCase().normalize("NFD").replace(/[ˊˇˋ^+\u0300-\u036f`´'’]/g, "").replace(/\s+/g, "");
+  function openSearchModal() {
+    document.getElementById("searchModal").classList.add("active");
+    const inp = document.getElementById("searchInput");
+    setTimeout(() => inp.focus(), 50);
+    doSearch();
+  }
+  function closeSearchModal() { document.getElementById("searchModal").classList.remove("active"); }
+  function doSearch() {
+    const q = document.getElementById("searchInput").value.trim();
+    const box = document.getElementById("searchResults"), info = document.getElementById("searchInfo");
+    box.innerHTML = "";
+    if (!q) { info.textContent = "可以搜尋客語詞彙、華語意思、例句或拼音（不用打聲調）。"; return; }
+    const qp = pyNorm(q), hits = [];
+    Object.keys(vocabDatabase).forEach(lvl => (vocabDatabase[lvl] || []).forEach((v, i) => {
+      let score = -1;
+      if (v.word === q) score = 0;
+      else if ((v.word || "").includes(q)) score = 1;
+      else if (qp && pyNorm(v.pinyin).includes(qp)) score = 2;
+      else if ((v.def || "").includes(q)) score = 3;
+      else if ((v.example || "").includes(q)) score = 4;
+      if (score >= 0) hits.push({ lvl, i, v, score });
+    }));
+    hits.sort((a, b) => a.score - b.score);
+    info.textContent = hits.length ? `找到 ${hits.length} 筆` + (hits.length > 60 ? "，先列出前 60 筆" : "") : "找不到，換個字試試看。";
+    hits.slice(0, 60).forEach(h => {
+      const b = document.createElement("button");
+      b.className = "admin-btn";
+      b.style.cssText = "text-align:left;width:100%;padding:8px 12px;font-weight:normal;display:block";
+      const t1 = document.createElement("div"); t1.style.cssText = "font-weight:bold;font-size:16px;color:var(--text-main)";
+      t1.textContent = h.v.word; const lv = document.createElement("span"); lv.style.cssText = "font-size:11px;color:var(--text-muted);margin-left:8px;font-weight:normal"; lv.textContent = h.lvl; t1.append(lv);
+      const t2 = document.createElement("div"); t2.style.cssText = "font-size:13px;color:var(--text-sub)"; t2.textContent = (h.v.pinyin || "") + (h.v.def ? "　" + h.v.def : "");
+      b.append(t1, t2);
+      b.onclick = () => { currentLevel = h.lvl; localStorage.setItem("hakka_level", h.lvl); currentIndex = h.i; updateLevelTabs(); resetCardFlip(); renderCard(); closeSearchModal(); };
+      box.append(b);
+    });
+  }
+
   function openDailyModal() {
     const box = document.getElementById("dailyLevels");
     box.innerHTML = "";
